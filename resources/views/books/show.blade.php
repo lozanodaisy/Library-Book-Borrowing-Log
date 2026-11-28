@@ -11,7 +11,7 @@
 </p>
 
 <h4>Borrowing History</h4>
-<table class="table table-bordered">
+<table class="table table-bordered table-striped">
     <thead>
         <tr>
             <th>Borrower</th>

@@ -8,15 +8,23 @@ use Illuminate\Http\Request;
 
 class BorrowingController extends Controller
 {
-    // Temporary until Day 5
-    public function index()
+    public function index(Request $request)
     {
-        return 'Borrowing log coming on Day 5';
+        $status = $request->query('status', 'all');
+
+        $borrowings = Borrowing::with('book')
+            ->when($status === 'borrowed', fn ($q) => $q->whereNull('returned_at')->where('due_date', '>=', today()))
+            ->when($status === 'overdue', fn ($q) => $q->whereNull('returned_at')->where('due_date', '<', today()))
+            ->when($status === 'returned', fn ($q) => $q->whereNotNull('returned_at'))
+            ->latest('borrowed_at')
+            ->latest('id')
+            ->get();
+
+        return view('borrowings.index', compact('borrowings', 'status'));
     }
 
     public function create()
     {
-        // Only show books that still have copies available
         $books = Book::where('copies_available', '>', 0)
             ->orderBy('title')
             ->get();
@@ -36,7 +44,7 @@ class BorrowingController extends Controller
 
         $book = Book::findOrFail($data['book_id']);
 
-        // Business Rule #1: cannot borrow if no copies are available
+        // Business Rule #1
         if ($book->copies_available < 1) {
             return back()
                 ->withInput()
@@ -47,7 +55,21 @@ class BorrowingController extends Controller
 
         $book->decrement('copies_available');
 
-        return redirect()->route('borrowings.create')
+        return redirect()->route('borrowings.index')
             ->with('success', 'Book borrowed successfully.');
+    }
+
+    public function returnBook(Borrowing $borrowing)
+    {
+        // Business Rule #5: cannot return twice
+        if ($borrowing->returned_at) {
+            return back()->with('error', 'This book has already been returned.');
+        }
+
+        $borrowing->update(['returned_at' => today()]);
+
+        $borrowing->book->increment('copies_available');
+
+        return back()->with('success', 'Book returned successfully.');
     }
 }
