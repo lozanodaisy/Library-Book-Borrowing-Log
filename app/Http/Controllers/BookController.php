@@ -33,9 +33,43 @@ class BookController extends Controller
         return redirect()->route('books.index')->with('success', 'Book added successfully.');
     }
 
-    // Day 3 methods (empty for now)
-    public function show(Book $book) {}
-    public function edit(Book $book) {}
-    public function update(Request $request, Book $book) {}
-    public function destroy(Book $book) {}
+    public function show(Book $book)
+    {
+        $book->load('borrowings');
+        return view('books.show', compact('book'));
+    }
+
+    public function edit(Book $book)
+    {
+        return view('books.edit', compact('book'));
+    }
+
+    public function update(Request $request, Book $book)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:255',
+            'author' => 'required|string|max:255',
+            'isbn' => 'required|string|unique:books,isbn,' . $book->id,
+            'category' => 'nullable|string|max:100',
+            'copies_available' => 'required|integer|min:0',
+        ]);
+
+        $book->update($data);
+
+        return redirect()->route('books.index')->with('success', 'Book updated successfully.');
+    }
+
+    public function destroy(Book $book)
+    {
+        // Business Rule #4: cannot delete if there are unreturned borrowings
+        if ($book->borrowings()->whereNull('returned_at')->exists()) {
+            return redirect()->route('books.index')
+                ->with('error', 'Cannot delete: this book still has unreturned borrowings.');
+        }
+
+        $book->borrowings()->delete();
+        $book->delete();
+
+        return redirect()->route('books.index')->with('success', 'Book deleted successfully.');
+    }
 }
